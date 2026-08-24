@@ -1,0 +1,37 @@
+# herdr configuration — trialling alongside tmux.
+# Mirrors the relevant bits of ~/.dotfiles/tmux/.tmux.conf so muscle
+# memory carries over where Herdr allows it.
+onboarding = false
+
+[theme]
+# Closest built-in to the tmux ukiyo "kanagawa/wave" theme.
+name = "kanagawa"
+
+[keys]
+# tmux prefix was backtick (with C-b as backup). Herdr supports only one
+# prefix; backtick is a named key so this ports cleanly.
+prefix = "backtick"
+
+# tmux `i` = next-window. Herdr tabs == tmux windows.
+next_tab = "prefix+i"
+
+# tmux bound j/k/l/; to windows 1-4 directly. Herdr only exposes direct
+# tab jumps as a numeric range, so this becomes prefix+1..4 (closest
+# achievable; letter->index isn't supported).
+switch_tab = "prefix+1..9"
+
+# tmux `-` = split side-by-side (split-window -h). If this key produces a
+# stacked split instead, swap this line for `split_vertical = "prefix+minus"`.
+split_horizontal = "prefix+minus"
+
+# Pane focus moved off h/j/k/l (Herdr's defaults) onto arrows so it never
+# collides with the tab navigation above.
+focus_pane_left = "prefix+left"
+focus_pane_down = "prefix+down"
+focus_pane_up = "prefix+up"
+focus_pane_right = "prefix+right"
+
+[ui]
+# tmux had `set -g mouse on`.
+mouse_capture = true
+agent_panel_scope = "all"
