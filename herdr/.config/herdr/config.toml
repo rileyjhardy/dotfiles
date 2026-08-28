@@ -1,11 +1,6 @@
-# herdr configuration — trialling alongside tmux.
-# Mirrors the relevant bits of ~/.dotfiles/tmux/.tmux.conf so muscle
-# memory carries over where Herdr allows it.
+# herdr configuration. Keybindings mirror the relevant bits of
+# ~/.dotfiles/tmux/.tmux.conf so muscle memory carries over where Herdr allows it.
 onboarding = false
-
-[theme]
-# Closest built-in to the tmux ukiyo "kanagawa/wave" theme.
-name = "kanagawa"
 
 [keys]
 # tmux prefix was backtick (with C-b as backup). Herdr supports only one
@@ -20,9 +15,9 @@ next_tab = "prefix+i"
 # achievable; letter->index isn't supported).
 switch_tab = "prefix+1..9"
 
-# tmux `-` = split side-by-side (split-window -h). If this key produces a
-# stacked split instead, swap this line for `split_vertical = "prefix+minus"`.
-split_horizontal = "prefix+minus"
+# tmux `-` = split-window -h, side by side. Herdr calls that split *vertical*;
+# its `split_horizontal` is the stacked one, so the port is split_vertical.
+split_vertical = "prefix+minus"
 
 # Pane focus moved off h/j/k/l (Herdr's defaults) onto arrows so it never
 # collides with the tab navigation above.
@@ -31,7 +26,78 @@ focus_pane_down = "prefix+down"
 focus_pane_up = "prefix+up"
 focus_pane_right = "prefix+right"
 
+# `ns` gives every hs-backend checkout its own workspace with one claude, so
+# cycling agents is how you hop between checkouts. j/k were tmux window jumps
+# that had no Herdr equivalent, so they are free here.
+next_agent = "prefix+j"
+previous_agent = "prefix+k"
+
+# prefix+g opens the session navigator; inside it, b/w/i/d filter panes by
+# blocked/working/idle/done and prefix+o jumps to the last notification.
+
+# Herdr's own "new worktree" would put the checkout under
+# ~/.herdr/worktrees/hs-backend/<branch>, branched from the workspace's HEAD
+# and without bin/setup-worktree's port/env bootstrap — so `ns` can't find it
+# and its docker stack collides with main's. Worktrees come from `nswt`.
+# (The sidebar's right-click menu still offers it; there's no switch for that.)
+new_worktree = ""
+
+# Claude redraws its whole transcript whenever its pane is resized, so anything
+# wanted *beside* it goes in a popup instead of a split: this opens a shell in
+# the focused pane's cwd (the checkout), over the top, and closes when it exits.
+[[keys.command]]
+key = "prefix+t"
+type = "popup"
+command = "exec \"${SHELL:-sh}\""
+description = "scratch shell in this checkout"
+width = "80%"
+height = "80%"
+
 [ui]
 # tmux had `set -g mouse on`.
 mouse_capture = true
+
+# Wide enough for the worktree labels plus the ctx/cost row; Herdr auto-sizes
+# to the longest workspace name up to the max.
+sidebar_width = 40
+sidebar_max_width = 60
 agent_panel_scope = "all"
+
+show_agent_labels_on_pane_borders = true
+
+# `ns` workspaces carry a claude tab and a server tab, so this only ever hides
+# the bar for one-off workspaces; console tabs come and go.
+hide_tab_bar_when_single_tab = true
+
+# Account-wide Claude rate limits, as last reported by any session's status
+# line (see ~/.claude/statusline-command.sh); per-session usage is in the sidebar.
+tab_bar_right = [
+  { type = "command", command = "cat ~/.cache/herdr/claude-limits", interval_seconds = 30, timeout_seconds = 2 },
+]
+
+agent_panel_sort = "spaces"
+status_indicators = "dots"
+[ui.sound]
+enabled = true
+
+[ui.toast]
+delivery = "off"
+
+[ui.sidebar.agents.rows_by_agent]
+# claude keeps its terminal title set to the task in flight, so the sidebar
+# can show what each checkout's agent is doing, not just whether it's busy.
+# ctx and cost are pushed by the claude status line via `herdr pane report-metadata`.
+claude = [
+  ["state_icon", "workspace", "state_text"],
+  ["terminal_title_stripped"],
+  [{ token = "$ctx", dim = true }, { token = "$cost", dim = true }],
+]
+
+[session]
+# Bring claude conversations back with `claude --resume` after a server
+# restart (update, reboot) instead of leaving a bare shell in the pane.
+resume_agents_on_restore = true
+
+[theme]
+name = "catppuccin"
+auto_switch = false
