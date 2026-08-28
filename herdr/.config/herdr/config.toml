@@ -57,6 +57,9 @@ height = "80%"
 # tmux had `set -g mouse on`.
 mouse_capture = true
 
+# Create tabs immediately with generated names instead of prompting.
+prompt_new_tab_name = false
+
 # Wide enough for the worktree labels plus the ctx/cost row; Herdr auto-sizes
 # to the longest workspace name up to the max.
 sidebar_width = 40
