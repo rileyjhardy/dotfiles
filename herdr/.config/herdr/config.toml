@@ -17,6 +17,11 @@ previous_tab = "prefix+left"
 # achievable; letter->index isn't supported).
 switch_tab = "prefix+1..9"
 
+# Shifted versions of the tab-cycling arrows above: same direction, but drag the
+# tab along instead of just moving focus. Wraps at either end.
+move_tab_previous = "prefix+shift+left"
+move_tab_next = "prefix+shift+right"
+
 # tmux `-` = split-window -h, side by side. Herdr calls that split *vertical*;
 # its `split_horizontal` is the stacked one, so the port is split_vertical.
 split_vertical = "prefix+minus"
@@ -34,6 +39,11 @@ focus_pane_right = "prefix+l"
 # that had no Herdr equivalent, so they are free here.
 next_agent = "prefix+j"
 previous_agent = "prefix+k"
+
+# Cycling is linear in checkout count, so bind direct jumps too. Ghostty has no
+# macos-option-as-alt, which leaves Option composing characters (alt+1 -> ¡),
+# so the documented prefix+alt+1..9 form is out; shift is free and reliable.
+focus_agent = "prefix+shift+1..9"
 
 # prefix+g opens the session navigator; inside it, b/w/i/d filter panes by
 # blocked/working/idle/done and prefix+o jumps to the last notification.
@@ -67,7 +77,6 @@ prompt_new_tab_name = false
 # to the longest workspace name up to the max.
 sidebar_width = 40
 sidebar_max_width = 60
-agent_panel_scope = "all"
 
 show_agent_labels_on_pane_borders = true
 
@@ -82,7 +91,7 @@ tab_bar_right = [
 ]
 
 agent_panel_sort = "spaces"
-status_indicators = "dots"
+status_indicators = "symbols"
 [ui.sound]
 enabled = true
 
@@ -113,3 +122,7 @@ auto_switch = false
 # PTY into its own grid, so image escape sequences never reach it. This makes
 # Herdr forward them to the outer terminal instead of dropping them.
 kitty_graphics = true
+
+# resume_agents_on_restore brings the conversation back after an update restart,
+# but into an empty pane; this keeps the scrollback that went with it.
+pane_history = true
