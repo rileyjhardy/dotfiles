@@ -7,8 +7,10 @@ onboarding = false
 # prefix; backtick is a named key so this ports cleanly.
 prefix = "backtick"
 
-# tmux `i` = next-window. Herdr tabs == tmux windows.
-next_tab = "prefix+i"
+# tmux `i` = next-window. Herdr tabs == tmux windows. Kept alongside
+# left/right arrows so the tmux muscle memory still works.
+next_tab = ["prefix+i", "prefix+right"]
+previous_tab = "prefix+left"
 
 # tmux bound j/k/l/; to windows 1-4 directly. Herdr only exposes direct
 # tab jumps as a numeric range, so this becomes prefix+1..4 (closest
@@ -19,12 +21,13 @@ switch_tab = "prefix+1..9"
 # its `split_horizontal` is the stacked one, so the port is split_vertical.
 split_vertical = "prefix+minus"
 
-# Pane focus moved off h/j/k/l (Herdr's defaults) onto arrows so it never
-# collides with the tab navigation above.
-focus_pane_left = "prefix+left"
+# Pane focus: up/down stayed on arrows, but left/right moved to h/l since
+# prefix+left/right now cycle tabs (see next_tab/previous_tab above). h/l
+# were free — j/k are taken by agent cycling below.
+focus_pane_left = "prefix+h"
 focus_pane_down = "prefix+down"
 focus_pane_up = "prefix+up"
-focus_pane_right = "prefix+right"
+focus_pane_right = "prefix+l"
 
 # `ns` gives every hs-backend checkout its own workspace with one claude, so
 # cycling agents is how you hop between checkouts. j/k were tmux window jumps
@@ -104,3 +107,9 @@ resume_agents_on_restore = true
 [theme]
 name = "catppuccin"
 auto_switch = false
+
+[experimental]
+# Ghostty renders inline images natively (Kitty graphics), but Herdr parses the
+# PTY into its own grid, so image escape sequences never reach it. This makes
+# Herdr forward them to the outer terminal instead of dropping them.
+kitty_graphics = true
