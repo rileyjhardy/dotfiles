@@ -88,6 +88,7 @@ hide_tab_bar_when_single_tab = true
 # line (see ~/.claude/statusline-command.sh); per-session usage is in the sidebar.
 tab_bar_right = [
   { type = "command", command = "cat ~/.cache/herdr/claude-limits", interval_seconds = 30, timeout_seconds = 2 },
+  { type = "command", command = "python3 ~/.dotfiles/herdr/.config/herdr/codex-usage.py", interval_seconds = 15, timeout_seconds = 10 },
 ]
 
 agent_panel_sort = "spaces"
@@ -115,7 +116,31 @@ rows = [
 claude = [
   ["state_icon", "workspace", "state_text"],
   ["terminal_title_stripped"],
-  [{ token = "$ctx", dim = true }, { token = "$cost", dim = true }],
+  # $ctx arrives as "ctx 87%", and numeric rules only match bare numbers, so the
+  # thresholds are string prefixes; first match wins, hence 100 before 9.
+  [
+    { token = "$ctx", dim = true, rules = [
+      { starts_with = "ctx 100", fg = "#f38ba8", bold = true, dim = false },
+      { starts_with = "ctx 9", fg = "#f38ba8", bold = true, dim = false },
+      { starts_with = "ctx 8", fg = "#fab387", dim = false },
+    ] },
+    { token = "$cost", dim = true },
+  ],
+]
+
+# Usage is read from each live session's Codex rollout every 15 seconds.
+# Rate limits are account-wide, not per-session, so they only go in the
+# tab_bar_right corner (like Claude's), not repeated on every agent row here.
+codex = [
+  ["state_icon", "workspace", "state_text"],
+  ["terminal_title_stripped"],
+  [
+    { token = "$ctx", dim = true, rules = [
+      { starts_with = "ctx 100", fg = "#f38ba8", bold = true, dim = false },
+      { starts_with = "ctx 9", fg = "#f38ba8", bold = true, dim = false },
+      { starts_with = "ctx 8", fg = "#fab387", dim = false },
+    ] },
+  ],
 ]
 
 [session]
