@@ -153,11 +153,6 @@ name = "catppuccin"
 auto_switch = false
 
 [experimental]
-# Ghostty renders inline images natively (Kitty graphics), but Herdr parses the
-# PTY into its own grid, so image escape sequences never reach it. This makes
-# Herdr forward them to the outer terminal instead of dropping them.
-kitty_graphics = true
-
 # resume_agents_on_restore brings the conversation back after an update restart,
 # but into an empty pane; this keeps the scrollback that went with it.
 pane_history = true
