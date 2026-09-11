@@ -251,9 +251,8 @@ eval "$(direnv hook zsh)"
 export PATH="/Users/rileyjhardy/.codeium/windsurf/bin:$PATH"
 # export PATH="/Users/rileyjhardy/.asdf/installs/golang/1.24.1/packages/bin:$PATH"
 
-# tmux development environment
+# hs-backend development environment (Herdr)
 source ~/.dotfiles/zsh/functions/ns.sh
-source ~/.dotfiles/zsh/functions/nsh.sh
 source ~/.dotfiles/zsh/functions/nswt.sh
 source ~/.dotfiles/zsh/functions/nswtrm.sh
 source ~/.dotfiles/zsh/functions/openclaw.sh

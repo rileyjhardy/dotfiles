@@ -80,8 +80,8 @@ sidebar_max_width = 60
 
 show_agent_labels_on_pane_borders = true
 
-# `ns` workspaces carry a claude tab and a server tab, so this only ever hides
-# the bar for one-off workspaces; console tabs come and go.
+# `ns` workspaces carry an agent tab, a server tab and a code tab, so this only
+# ever hides the bar for one-off workspaces; console tabs come and go.
 hide_tab_bar_when_single_tab = true
 
 # Account-wide Claude rate limits, as last reported by any session's status
@@ -97,6 +97,16 @@ enabled = true
 
 [ui.toast]
 delivery = "off"
+
+[ui.sidebar.spaces]
+# Every checkout gets its own WEB_PORT from bin/setup-worktree, so "which port
+# is this one on" was a trip through its .env.local. `ns` pushes the port as
+# workspace metadata (see zsh/functions/ns.sh), and $port renders it here.
+# First on its row so a long branch name truncates before the port does.
+rows = [
+  ["state_icon", "workspace"],
+  [{ token = "$port", fg = "#a6e3a1" }, "branch", "git_status"],
+]
 
 [ui.sidebar.agents.rows_by_agent]
 # claude keeps its terminal title set to the task in flight, so the sidebar

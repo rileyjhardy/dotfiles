@@ -1,11 +1,15 @@
 #!/bin/bash
 
 # nswt - Create an hs-backend git worktree from anywhere, then drop into
-# the new directory and launch the `ns` tmux session.
+# the new directory and open its `ns` Herdr workspace.
 #
 # Forwards all args straight to hs-backend's bin/create-worktree, so:
 #   nswt <branch>
 #   nswt --dump <branch> [base-branch]
+#
+# The agent is picked up front, before the worktree is built, so the whole
+# thing runs unattended from there; `ns` inherits the answer instead of asking
+# again. NS_AGENT=codex nswt <branch> skips the prompt.
 
 nswt() {
   if [ $# -eq 0 ]; then
@@ -35,6 +39,9 @@ nswt() {
 
   local worktree_dir="$HOME/our-tech/hs-backend-${branch_name//\//-}"
 
+  local agent
+  agent=$(_ns_pick_agent "$(_ns_label "$(basename "$worktree_dir")")") || return 1
+
   local prev_dir="$PWD"
   cd "$hs_root" || return 1
   bin/create-worktree "$@"
@@ -46,5 +53,8 @@ nswt() {
   fi
 
   cd "$worktree_dir" || return 1
+  # Dynamically scoped rather than exported: `ns` reads it, nothing outlives
+  # this call, and an NS_AGENT already in the environment was honoured above.
+  local NS_AGENT="$agent"
   ns
 }

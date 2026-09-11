@@ -87,10 +87,25 @@ nswtrm() {
   local project
   project="$(basename "$wt")"
 
+  # Herdr shows this checkout as a workspace grouped under the main repo. When
+  # it's open, Herdr removes the checkout itself so the workspace closes and
+  # the sidebar group updates in the same step. It refuses to close the
+  # workspace this shell is running in, since that would kill nswtrm halfway.
+  local ws_id=""
+  if command -v herdr >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+    ws_id="$(herdr worktree list --cwd "$wt" 2>/dev/null |
+      jq -r --arg p "$wt" '.result.worktrees[] | select(.path==$p) | .open_workspace_id // empty' | head -1)"
+  fi
+  if [ -n "$ws_id" ] && [ "${HERDR_WORKSPACE_ID:-}" = "$ws_id" ]; then
+    echo "nswtrm: you're inside this worktree's Herdr workspace ($ws_id); run this from another one" >&2
+    return 1
+  fi
+
   if [ "$assume_yes" = false ]; then
     echo "About to permanently remove:"
     echo "  worktree  $wt"
     echo "  branch    ${branch:-<detached>}$([ "$keep_branch" = true ] && echo ' (kept)')"
+    [ -n "$ws_id" ] && echo "  workspace $ws_id (Herdr)"
     docker volume ls --format '{{.Name}}' | grep "^${project}_" | sed 's/^/  volume    /'
     printf 'Proceed? [y/N] '
     local reply
@@ -111,6 +126,8 @@ nswtrm() {
     (cd "$wt" && bin/compose down --remove-orphans 2>&1 | sed 's/^/    /')
   fi
 
+  # `ns` runs this worktree's agent and server in a Herdr workspace;
+  # the tmux session is only there for worktrees from before the move.
   local session="ns-${project#hs-backend-}"
   if tmux has-session -t "$session" 2>/dev/null; then
     tmux kill-session -t "$session" && echo "==> killed tmux session $session"
@@ -121,8 +138,18 @@ nswtrm() {
     "$wt"/*) cd "$main_wt" || return 1 ;;
   esac
 
+  # Herdr never deletes the branch either way; that's handled below.
   echo "==> removing worktree $wt"
-  if [ "$force" = true ]; then
+  if [ -n "$ws_id" ]; then
+    local -a rm_args=(--workspace "$ws_id")
+    [ "$force" = true ] && rm_args+=(--force)
+    local resp
+    if ! resp="$(herdr worktree remove "${rm_args[@]}")"; then
+      echo "nswtrm: herdr worktree remove failed: $(jq -r '.error.message // .' <<<"$resp")" >&2
+      return 1
+    fi
+    echo "==> closed Herdr workspace $ws_id"
+  elif [ "$force" = true ]; then
     git -C "$main_wt" worktree remove --force "$wt" || return 1
   else
     git -C "$main_wt" worktree remove "$wt" || return 1
