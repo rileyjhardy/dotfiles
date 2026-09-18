@@ -117,10 +117,14 @@ claude = [
   ["state_icon", "workspace", "state_text"],
   ["terminal_title_stripped"],
   # $ctx arrives as "ctx 87%", and numeric rules only match bare numbers, so the
-  # thresholds are string prefixes; first match wins, hence 100 before 9.
+  # thresholds are string prefixes; first match wins, hence 100 before 9. The
+  # bare "ctx 9%"/"ctx 8%" guards claim single-digit values first so they don't
+  # fall through to the 90s/80s thresholds and read as nearly-full context.
   [
     { token = "$ctx", dim = true, rules = [
       { starts_with = "ctx 100", fg = "#f38ba8", bold = true, dim = false },
+      { starts_with = "ctx 9%" },
+      { starts_with = "ctx 8%" },
       { starts_with = "ctx 9", fg = "#f38ba8", bold = true, dim = false },
       { starts_with = "ctx 8", fg = "#fab387", dim = false },
     ] },
@@ -137,6 +141,8 @@ codex = [
   [
     { token = "$ctx", dim = true, rules = [
       { starts_with = "ctx 100", fg = "#f38ba8", bold = true, dim = false },
+      { starts_with = "ctx 9%" },
+      { starts_with = "ctx 8%" },
       { starts_with = "ctx 9", fg = "#f38ba8", bold = true, dim = false },
       { starts_with = "ctx 8", fg = "#fab387", dim = false },
     ] },
