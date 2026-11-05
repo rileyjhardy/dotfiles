@@ -12,6 +12,10 @@
 - Keep explanations in responses, not in code comments
 - Do not add code comments unless they are necessary to understand a domain-specific problem that isn't obvious from the code itself
 
+## Voice
+
+Text posted under my name (PR replies, review comments, Slack, email, docs) follows @voice.md.
+
 ## Ruby Style
 
 - Use the `it` keyword (Ruby 3.4+) instead of block parameters in single-line blocks (e.g., `users.map { it.name }` not `users.map { |u| u.name }`)
