@@ -752,7 +752,17 @@ require("lazy").setup({
 				},
 			})
 
-			vim.lsp.config("ts_ls", {})
+			vim.lsp.config("ts_ls", {
+				init_options = {
+					plugins = {
+						{
+							name = "typescript-svelte-plugin",
+							location = vim.fn.stdpath("data")
+								.. "/mason/packages/svelte-language-server/node_modules/typescript-svelte-plugin",
+						},
+					},
+				},
+			})
 
 			vim.lsp.config("lua_ls", {
 				settings = {
@@ -780,13 +790,14 @@ require("lazy").setup({
 				end,
 			})
 
-			vim.lsp.enable({ "gopls", "ts_ls", "lua_ls", "ruby_lsp" })
+			vim.lsp.enable({ "gopls", "ts_ls", "lua_ls", "ruby_lsp", "svelte" })
 
 			-- Ensure tools are installed via Mason
 			require("mason-tool-installer").setup({
 				ensure_installed = {
 					"gopls",
 					"ts_ls",
+					"svelte",
 					"lua_ls",
 					"stylua",
 					"goimports",
@@ -1154,6 +1165,7 @@ require("lazy").setup({
 				"gosum",
 				"gowork",
 				"html",
+				"javascript",
 				"lua",
 				"luadoc",
 				"markdown",
@@ -1162,11 +1174,20 @@ require("lazy").setup({
 				"vim",
 				"vimdoc",
 				"ruby",
+				"svelte",
+				"typescript",
 			}
 
 			for _, lang in ipairs(langs) do
 				pcall(require("nvim-treesitter").install, lang)
 			end
+
+			vim.api.nvim_create_autocmd("FileType", {
+				pattern = { "svelte" },
+				callback = function()
+					pcall(vim.treesitter.start)
+				end,
+			})
 		end,
 	},
 
