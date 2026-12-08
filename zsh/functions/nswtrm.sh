@@ -15,6 +15,18 @@
 #
 # nswtrm_orphans sweeps volumes whose worktree is already gone.
 
+# bin/setup-worktree writes COMPOSE_PROJECT_NAME=hs-worktree-<cksum> to
+# .env.local; older checkouts have none and compose falls back to the folder name.
+_nswtrm_compose_project() {
+  local name
+  name="$(awk -F= '/^COMPOSE_PROJECT_NAME=/{v=$2} END{print v}' "$1/.env.local" 2>/dev/null)"
+  echo "${name:-$(basename "$1")}"
+}
+
+_nswtrm_project_volumes() {
+  docker volume ls -q --filter "label=com.docker.compose.project=$1"
+}
+
 nswtrm() {
   local force=false keep_branch=false assume_yes=false target=""
   local arg
@@ -84,8 +96,9 @@ nswtrm() {
     fi
   fi
 
-  local project
+  local project compose_project
   project="$(basename "$wt")"
+  compose_project="$(_nswtrm_compose_project "$wt")"
 
   # Herdr shows this checkout as a workspace grouped under the main repo. When
   # it's open, Herdr removes the checkout itself so the workspace closes and
@@ -106,7 +119,7 @@ nswtrm() {
     echo "  worktree  $wt"
     echo "  branch    ${branch:-<detached>}$([ "$keep_branch" = true ] && echo ' (kept)')"
     [ -n "$ws_id" ] && echo "  workspace $ws_id (Herdr)"
-    docker volume ls --format '{{.Name}}' | grep "^${project}_" | sed 's/^/  volume    /'
+    _nswtrm_project_volumes "$compose_project" | sed 's/^/  volume    /'
     printf 'Proceed? [y/N] '
     local reply
     read -r reply
@@ -157,22 +170,22 @@ nswtrm() {
 
   if [ "$docker_up" = true ]; then
     local vol
-    for vol in $(docker volume ls --format '{{.Name}}' | grep "^${project}_"); do
+    for vol in $(_nswtrm_project_volumes "$compose_project"); do
       docker volume rm "$vol" >/dev/null 2>&1 && echo "==> removed volume $vol"
     done
   else
     echo "nswtrm: docker unreachable — volumes left behind. Reclaim with:" >&2
-    echo "  docker volume ls -q | grep '^${project}_' | xargs docker volume rm" >&2
+    echo "  docker volume ls -q --filter label=com.docker.compose.project=$compose_project | xargs docker volume rm" >&2
   fi
 
   if [ "$keep_branch" = false ] && [ -n "$branch" ] && [ "$branch" != "HEAD" ]; then
     if [ "$force" = true ]; then
       git -C "$main_wt" branch -D "$branch"
     elif ! git -C "$main_wt" branch -d "$branch" 2>/dev/null; then
-      # -d compares against the current HEAD, not staging, so this fires on
+      # -d compares against the current HEAD, not dev, so this fires on
       # plenty of branches that are in fact merged. Say so instead of guessing.
       echo "nswtrm: kept branch $branch (git won't -d it from here)"
-      echo "nswtrm: check with: git branch --merged origin/staging | grep $branch"
+      echo "nswtrm: check with: git cherry origin/dev $branch | grep -c '^+'"
     fi
   fi
 
@@ -187,9 +200,9 @@ nswtrm_orphans() {
   local live orphans
   live="$(git -C "$main_wt" worktree list --porcelain |
     awk '/^worktree /{sub(/^worktree /,"");print}' |
-    while read -r p; do basename "$p"; done | sort -u)"
-  orphans="$(docker volume ls --format '{{.Name}}' | grep '^hs-backend' |
-    sed -E 's/_(bundle|pgdata|esbuild)$//' | sort -u |
+    while read -r p; do _nswtrm_compose_project "$p"; done | sort -u)"
+  orphans="$(docker volume ls --format '{{.Label "com.docker.compose.project"}}' |
+    grep -E '^hs-(backend|worktree-)' | sort -u |
     comm -13 <(echo "$live") -)"
 
   if [ -z "$orphans" ]; then
@@ -208,7 +221,7 @@ nswtrm_orphans() {
 
   local project vol
   echo "$orphans" | while read -r project; do
-    for vol in $(docker volume ls --format '{{.Name}}' | grep "^${project}_"); do
+    for vol in $(_nswtrm_project_volumes "$project"); do
       docker volume rm "$vol" >/dev/null 2>&1 && echo "removed $vol"
     done
   done
