@@ -2,7 +2,7 @@
 set -uo pipefail
 
 main="${HS_BACKEND_MAIN:-$HOME/our-tech/hs-backend}"
-base="${HS_BACKEND_BASE:-origin/staging}"
+base="${HS_BACKEND_BASE:-origin/dev}"
 
 git -C "$main" fetch --quiet --prune origin || echo "warning: fetch failed, results may be stale" >&2
 
@@ -11,7 +11,7 @@ find_pr() {
   shift
   gh pr list --repo Our-Technology/hs-backend --state all --limit 5 "$@" "$query" \
     --json number,state,headRefName,headRefOid,url 2>/dev/null |
-    jq -c 'map(select(.headRefName != "staging" and .headRefName != "main")) | sort_by(if .state == "OPEN" then 0 elif .state == "MERGED" then 1 else 2 end) | .[0] // empty'
+    jq -c 'map(select(.headRefName != "dev" and .headRefName != "staging" and .headRefName != "main")) | sort_by(if .state == "OPEN" then 0 elif .state == "MERGED" then 1 else 2 end) | .[0] // empty'
 }
 
 printf 'path\tbranch\tdirty\tahead\tunmerged_patches\tpr\tpr_state\tmatched_by\thead_vs_pr\n'
