@@ -34,3 +34,5 @@ rex.bind("alt+backspace", "pane.send_key", { key = "ctrl+w" })
 rex.bind("cmd+left", "pane.send_key", { key = "ctrl+a" })
 rex.bind("cmd+right", "pane.send_key", { key = "ctrl+e" })
 rex.bind("delete", "pane.send_key", { key = "ctrl+d" })
+
+pcall(function() require("rexweb").setup{} end)
