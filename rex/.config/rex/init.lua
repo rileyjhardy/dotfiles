@@ -133,3 +133,79 @@ rex.action{
     return { session_id = created.session_id }
   end,
 }
+
+-- What is using the sandbox's PID limit. Railway counts threads, not processes,
+-- so everything here is in threads. Read-only: choosing a row just closes it.
+local sandbox_usage = [=[
+import collections, json, os, re
+
+def read(path):
+    with open(path) as f:
+        return f.read().strip()
+
+procs = []
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    if int(pid) == os.getpid():
+        continue
+    try:
+        status = dict(l.split(":", 1) for l in read(f"/proc/{pid}/status").splitlines() if ":" in l)
+        args = read(f"/proc/{pid}/cmdline").replace("\0", " ").strip()
+        cwd = os.readlink(f"/proc/{pid}/cwd")
+    except OSError:
+        continue
+    checkout = re.match(r"/data/workspace/(?:worktrees/[^/]+/)?([^/]+)", cwd)
+    procs.append({
+        "pid": pid,
+        "name": status["Name"].strip(),
+        "args": (args or status["Name"].strip())[:80],
+        "threads": int(status["Threads"]),
+        "mb": int(status.get("VmRSS", "0").split()[0]) // 1024,
+        "place": checkout.group(1) if checkout else "everything else",
+    })
+
+places = collections.defaultdict(collections.Counter)
+for p in procs:
+    places[p["place"]][p["name"]] += p["threads"]
+
+print(json.dumps({
+    "used": read("/sys/fs/cgroup/pids.current"),
+    "limit": read("/sys/fs/cgroup/pids.max"),
+    "places": [
+        {"name": n, "threads": sum(c.values()), "top": " · ".join(f"{k} {v}" for k, v in c.most_common(4))}
+        for n, c in sorted(places.items(), key=lambda i: -sum(i[1].values()))
+    ],
+    "procs": sorted(procs, key=lambda p: -p["threads"])[:40],
+}))
+]=]
+
+rex.action{
+  name = "sandbox_processes",
+  title = "Sandbox Processes",
+  category = "Host",
+  keywords = "pid count threads limit memory riley-sandbox remote railway top",
+  run = function(ctx, args)
+    local r, err = rex.exec({ "ssh", "-o", "BatchMode=yes", "riley-sandbox", "python3 -" },
+      { stdin = sandbox_usage, timeout = 20 })
+    if r == nil then error(err, 0) end
+    if r.timed_out then error("riley-sandbox didn't answer within 20 seconds", 0) end
+    if not r.ok then error(r.stderr, 0) end
+    local usage = rex.json.decode(r.stdout)
+
+    local items = {}
+    for _, p in ipairs(usage.places) do
+      items[#items + 1] = { id = "place:" .. p.name, title = p.name, subtitle = p.top, icon = "folder",
+        detail = p.threads .. " threads" }
+    end
+    for _, p in ipairs(usage.procs) do
+      items[#items + 1] = { id = "pid:" .. p.pid, title = p.args, icon = "terminal",
+        subtitle = "PID " .. p.pid .. " · " .. p.place .. " · " .. p.mb .. " MB", detail = p.threads .. " threads" }
+    end
+
+    local _, why, detail = rex.ui.pick{
+      title = "riley-sandbox: " .. usage.used .. " of " .. usage.limit .. " threads",
+      placeholder = "Filter by worktree, command or PID",
+      items = items,
+    }
+    if why and why ~= "cancelled" and why ~= "timeout" then error(why .. " " .. (detail or ""), 0) end
+  end,
+}
