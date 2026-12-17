@@ -251,7 +251,7 @@ eval "$(direnv hook zsh)"
 export PATH="/Users/rileyjhardy/.codeium/windsurf/bin:$PATH"
 # export PATH="/Users/rileyjhardy/.asdf/installs/golang/1.24.1/packages/bin:$PATH"
 
-# hs-backend development environment (Herdr)
+# hs-backend development environment (Rex)
 source ~/.dotfiles/zsh/functions/ns.sh
 source ~/.dotfiles/zsh/functions/nswt.sh
 source ~/.dotfiles/zsh/functions/nswtrm.sh

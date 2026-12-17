@@ -785,9 +785,6 @@ require("lazy").setup({
 					formatter = "auto",
 					linters = { "rubocop" },
 				},
-				reuse_client = function(client, config)
-					return client.root_dir == config.root_dir
-				end,
 			})
 
 			vim.lsp.enable({ "gopls", "ts_ls", "lua_ls", "ruby_lsp", "svelte" })

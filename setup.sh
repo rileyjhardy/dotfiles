@@ -20,7 +20,7 @@ fi
 # Configuration
 DOTFILES_REPO="git@github.com:rileyjhardy/dotfiles.git"
 DOTFILES_DIR="$HOME/.dotfiles"
-PACKAGES=("zsh" "nvim" "git" "tmux" ".claude" "pi" "herdr" "opencode" "rex")
+PACKAGES=("zsh" "nvim" "git" ".claude" "pi" "opencode" "rex" "hunk")
 
 # Clone or update dotfiles repository
 if [ ! -d "$DOTFILES_DIR" ]; then

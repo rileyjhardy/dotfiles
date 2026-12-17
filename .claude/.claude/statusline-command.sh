@@ -62,24 +62,3 @@ for part in "${parts[@]:1}"; do
   printf ' %s' "$part"
 done
 printf '\n'
-
-# Rate limits are per account, not per session, so the latest reading is
-# cached for Herdr's tab bar to show once rather than in every sidebar row.
-if [ -n "$limits_label" ]; then
-  cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/herdr"
-  mkdir -p "$cache_dir" && printf 'claude %s\n' "$limits_label" > "$cache_dir/claude-limits.tmp" \
-    && mv -f "$cache_dir/claude-limits.tmp" "$cache_dir/claude-limits"
-fi
-
-# Inside a Herdr pane, publish per-session usage to the sidebar so every
-# session's numbers are visible at once. Backgrounded so a slow socket can
-# never hold up the status line.
-if [ -n "$HERDR_PANE_ID" ] && command -v herdr >/dev/null 2>&1; then
-  tokens=()
-  [ -n "$ctx_label" ] && tokens+=(--token "ctx=ctx $ctx_label")
-  [ -n "$cost_label" ] && tokens+=(--token "cost=$cost_label")
-  if [ ${#tokens[@]} -gt 0 ]; then
-    herdr pane report-metadata "$HERDR_PANE_ID" --source claude-statusline "${tokens[@]}" \
-      >/dev/null 2>&1 </dev/null &
-  fi
-fi

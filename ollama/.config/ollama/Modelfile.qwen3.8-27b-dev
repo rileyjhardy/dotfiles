@@ -1,0 +1,14 @@
+FROM qwen3.8:27b-nvfp4
+
+# Tuned for agentic local development (opencode). num_ctx is the critical
+# one: Ollama's default context silently truncates agent tool payloads.
+# This is a dense 27.8B model (embedding 5120), so its KV cache per token
+# is far larger than the 35b-a3b MoE's. 18GB nvfp4 weights + 64k KV sits
+# right at the ~27GB Metal working set on 36GB — verify with `ollama ps`
+# (100% GPU) and drop to 49152 if it spills.
+PARAMETER num_ctx 65536
+
+# Sampling is left at the model's shipped defaults (temp 1.0, top_p 0.95,
+# top_k 20, min_p 0). Qwen 3.8 moved from 3.6's temp 0.6 to 1.0 and added
+# reasoning_effort levels (low/medium/xhigh, default medium), so the client
+# should pick effort per request rather than this file fighting it.

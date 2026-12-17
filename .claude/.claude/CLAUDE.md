@@ -2,7 +2,7 @@
 
 ## Environment
 
-- macOS, zsh, Neovim, tmux, Ghostty
+- macOS, zsh, Neovim, Rex, Ghostty
 - Version manager: asdf (not rbenv, nvm, etc.)
 - Dotfiles managed with GNU Stow at `~/.dotfiles/`
 

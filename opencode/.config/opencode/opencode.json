@@ -11,15 +11,51 @@
       "models": {
         "qwen3.6:35b-dev": {
           "name": "Qwen 3.6 35B Coder (dev, 64k ctx)",
-          "tools": true
+          "tool_call": true,
+          "reasoning": true,
+          "interleaved": "reasoning",
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          },
+          "variants": {
+            "no-think": {
+              "reasoningEffort": "none"
+            }
+          }
         },
         "gemma4:26b-dev": {
           "name": "Gemma 4 26B MoE (dev, 64k ctx)",
-          "tools": true
+          "tool_call": true,
+          "reasoning": true,
+          "interleaved": "reasoning",
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          },
+          "variants": {
+            "no-think": {
+              "reasoningEffort": "none"
+            }
+          }
         },
-        "gemma4:31b-dev": {
-          "name": "Gemma 4 31B dense (deep, slow prefill)",
-          "tools": true
+        "qwen3.8:27b-dev": {
+          "name": "Qwen 3.8 27B dense (dev, 64k ctx)",
+          "tool_call": true,
+          "reasoning": true,
+          "interleaved": "reasoning",
+          "limit": {
+            "context": 65536,
+            "output": 8192
+          },
+          "variants": {
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "xhigh": {
+              "reasoningEffort": "xhigh"
+            }
+          }
         }
       }
     }
@@ -28,6 +64,19 @@
     "tidewave": {
       "type": "remote",
       "url": "http://localhost:3000/tidewave/mcp"
+    },
+    "rea": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "rea-agents@6.4.0",
+        "mcp"
+      ],
+      "enabled": true,
+      "environment": {
+        "HOPPER_LAUNCHER_PATH": "/Users/rileyjhardy/Applications/Hopper Disassembler.app/Contents/MacOS/hopper"
+      }
     }
   }
 }
