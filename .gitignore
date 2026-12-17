@@ -1,1 +1,3 @@
 .env.sh
+opencode/.config/opencode/service.json
+opencode/.config/opencode/*.backup
