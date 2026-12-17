@@ -31,9 +31,7 @@ nswt() {
     return 1
   fi
 
-  # TEMPORARY: trying the worktree templates on speedup-worktree-creation.
-  # Undo with: git -C ~/.dotfiles checkout zsh/functions/nswt.sh
-  local hs_root="$HOME/our-tech/hs-backend-speedup-worktree-creation"
+  local hs_root="$HOME/our-tech/hs-backend"
   if [ ! -d "$hs_root" ]; then
     echo "nswt: $hs_root does not exist" >&2
     return 1
