@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # nswt - Create an hs-backend git worktree from anywhere, then drop into
-# the new directory and open its `ns` Herdr workspace.
+# the new directory and open its `ns` Rex session.
 #
 # Forwards all args straight to hs-backend's bin/create-worktree, so:
 #   nswt <branch>

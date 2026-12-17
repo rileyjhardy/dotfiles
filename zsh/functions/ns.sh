@@ -1,21 +1,19 @@
 #!/bin/bash
 
-# ns - Development environment for Neighbor Solutions hs-backend, in Herdr.
+# ns - Development environment for Neighbor Solutions hs-backend, in Rex.
 #
-# Every hs-backend checkout (main or worktree) gets one Herdr workspace inside
-# the single persistent Herdr session, so all of them share one window and
-# their agents roll up in the sidebar with idle/working/blocked state.
-# The main checkout is workspace `ns`; worktrees are `ns-<suffix>`.
+# Every hs-backend checkout (main or worktree) gets its own Rex session, so
+# each one shows up in the sidebar with its agent's activity. The main
+# checkout is session `ns`; worktrees are `ns-<suffix>`.
 #
-# The workspace is three tabs: an agent, the docker stack's boot and logs
+# The session is three tabs: an agent, the docker stack's boot and logs
 # (what bin/dev does, minus the browser tab), and nvim on the checkout. Every
 # run opens by asking which agent to put in the checkout — claude or codex —
 # and the tab is labelled with whichever answer you gave. The stack is checked
-# on every run too, so `ns` doubles as "make sure this checkout is up". Run
-# from inside the checkout, it consumes the pane you ran it from.
+# on every run too, so `ns` doubles as "make sure this checkout is up".
 #
-#   ns              # workspace for the checkout you're standing in (else main)
-#   ns <suffix>     # workspace for ~/our-tech/hs-backend-<suffix>
+#   ns              # session for the checkout you're standing in (else main)
+#   ns <suffix>     # session for ~/our-tech/hs-backend-<suffix>
 #   NS_AGENT=codex ns   # skip the prompt (also how nswt passes its answer)
 #   nsl             # jump to the server tab
 #   nsc             # rails console in a throwaway tab
@@ -49,7 +47,7 @@ _ns_known_agent() {
     esac
 }
 
-# Asked first thing, before any Herdr or docker work, so the answer is a
+# Asked first thing, before any Rex or docker work, so the answer is a
 # follow-up to the command you just typed rather than something that interrupts
 # a wall of output. NS_AGENT skips the prompt, as does a non-interactive shell.
 _ns_pick_agent() {
@@ -84,19 +82,17 @@ _ns_port() {
     echo "${port:-3000}"
 }
 
-# Herdr renders workspace metadata in the sidebar (see $port in the
-# ui.sidebar.spaces rows), which is where the port is looked up rather than in
-# the checkout's .env.local. Metadata is display-only and lives in the running
-# server, so it is re-reported on every entry point rather than set once.
-_ns_report_port() {
-    herdr workspace report-metadata "$1" --source ns --token "port=:$(_ns_port "$2")" >/dev/null 2>&1
+# The server tab carries the port in its label, so the sidebar answers "which
+# port is this checkout on" without a trip through .env.local.
+_ns_server_label() {
+    echo "server :$(_ns_port "$1")"
 }
 
 _ns_wait_for_server() {
     local dir="${1:-$PWD}"
     local port code waited=0
-    # The stack now boots in its own tab alongside this wait rather than ahead
-    # of it, so this budget has to cover a cold `compose up` as well as Rails.
+    # The stack boots in its own tab alongside this wait rather than ahead of
+    # it, so this budget has to cover a cold `compose up` as well as Rails.
     local timeout=600
 
     port="$(_ns_port "$dir")"
@@ -129,78 +125,66 @@ _ns_agent_cmd() {
     esac
 }
 
-_ns_server_ready() {
-    herdr workspace list >/dev/null 2>&1
+# Sessions are keyed by label, so renaming one in the sidebar detaches it
+# from nsl/nsc/nswtrm.
+_ns_session_id() {
+    rex ls --json 2>/dev/null |
+        jq -r --arg l "$1" '.sessions[] | select(.label==$l) | .session_id' | head -1
 }
 
-# Claude Code marks every process it spawns as a child session, and claude
-# sessions started under a server carrying that marker stop saving their
-# transcripts — so the markers are stripped in case `ns` runs from inside one.
-_ns_ensure_server() {
-    _ns_server_ready && return 0
-    echo "ns: starting the Herdr server..."
-    (nohup env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_SESSION_ID \
-        -u CLAUDE_EFFORT herdr server >/dev/null 2>&1 &)
-    local waited=0
-    until _ns_server_ready; do
-        if [ "$waited" -ge 20 ]; then
-            echo "ns: Herdr server did not come up." >&2
-            return 1
-        fi
-        sleep 0.5
-        waited=$((waited + 1))
-    done
+# A tab whose label is NAME, or starts with "NAME " (the server tab is
+# "server :<port>").
+_ns_window_id() {
+    local wid
+    wid=$(rex window ls -s "$1" --json 2>/dev/null |
+        jq -r --arg l "$2" '.windows[] | select(.label==$l or (.label|startswith($l + " "))) | .window_id' | head -1)
+    [ -n "$wid" ] || return 1
+    echo "$wid"
 }
 
-# The workspace for a checkout, keyed by path rather than label so a rename in
-# the sidebar doesn't break nsl/nsc/nswtrm. Herdr reports which worktrees of
-# the repo are open and as what.
-_ns_workspace_id() {
-    local dir
-    dir="$(cd "$1" && pwd -P)" || return 1
-    herdr worktree list --cwd "$dir" 2>/dev/null |
-        jq -r --arg p "$dir" '.result.worktrees[] | select(.path==$p) | .open_workspace_id // empty' | head -1
+_ns_window_block() {
+    rex session inspect "$1" --json |
+        jq -er --arg w "$2" '.windows[] | select(.window_id==$w) |
+            [.layers[] | select(.kind=="tiled") | .blocks[].block_id][0]'
 }
 
-# The tab with the given label in a workspace, and its first pane.
-_ns_tab_id() {
-    local tab
-    tab=$(herdr tab list --workspace "$1" |
-        jq -r --arg l "$2" '.result.tabs[] | select(.label==$l) | .tab_id' | head -1)
-    [ -n "$tab" ] || return 1
-    echo "$tab"
+_ns_tab_block() {
+    local wid
+    wid=$(_ns_window_id "$1" "$2") || return 1
+    _ns_window_block "$1" "$wid"
 }
 
-_ns_pane_in_tab() {
-    herdr pane list --workspace "$1" |
-        jq -er --arg t "$2" '[.result.panes[] | select(.tab_id==$t)][0].pane_id'
+# The checkout's agent tab, whichever agent it holds, as "<label> <window_id>".
+_ns_agent_window() {
+    rex window ls -s "$1" --json 2>/dev/null |
+        jq -r '.windows[] | select(.label=="claude" or .label=="codex") | .label + " " + .window_id' | head -1
 }
 
-_ns_tab_pane() {
-    local tab
-    tab=$(_ns_tab_id "$1" "$2") || return 1
-    _ns_pane_in_tab "$1" "$tab"
+# True when the block is sitting at its shell prompt: the shell is the
+# foreground process and no shell sits above it.
+_ns_block_idle() {
+    rex block call -s "$1" -b "$2" process 2>/dev/null |
+        jq -e 'def sh: test("^-?(zsh|bash|sh|fish)$");
+               (.foreground.name | sh) and ([.ancestors[].name | select(sh)] | length == 0)' >/dev/null
 }
 
-# The checkout's agent tab, whichever agent it holds, as "<label> <tab_id>".
-_ns_agent_tab() {
-    herdr tab list --workspace "$1" |
-        jq -r '.result.tabs[] | select(.label=="claude" or .label=="codex") | .label + " " + .tab_id' | head -1
-}
-
-# True when the pane is sitting at its shell prompt with nothing in the foreground.
-_ns_pane_idle() {
-    herdr pane process-info --pane "$1" 2>/dev/null |
-        jq -e '.result.process_info | .foreground_processes[0].pid == .shell_pid' >/dev/null
-}
-
-# Which agent a pane is running, if any. Herdr's own agent_status only says
-# whether it found one, and a tab is labelled after the agent in it, so the
-# foreground process name is what distinguishes them.
-_ns_pane_agent() {
-    herdr pane process-info --pane "$1" 2>/dev/null |
-        jq -r '[.result.process_info.foreground_processes[].name] |
+# Which agent a block is running, if any. Claude's process is named after its
+# version, so argv0 is what identifies it.
+_ns_block_agent() {
+    rex block call -s "$1" -b "$2" process 2>/dev/null |
+        jq -r '[.foreground.argv0, .foreground.name] | map(select(. != null) | split("/") | last) |
                map(select(. == "claude" or . == "codex")) | first // empty'
+}
+
+# Type a command at a block's shell prompt. Typed rather than run as the tab's
+# own program so the shell survives the command and the tab can be put back to
+# work by the next `ns`.
+_ns_run() {
+    rex send -s "$1" -b "$2" "$3" >/dev/null && rex send-key -s "$1" -b "$2" enter >/dev/null
+}
+
+_ns_new_tab() {
+    rex window new -s "$1" "$2" -c "$3" --focus=false --json | jq -er '.block_ids[0]'
 }
 
 _ns_stack_up() {
@@ -221,184 +205,79 @@ _ns_server_cmd() {
     fi
 }
 
-# The stack gets a tab of its own so a slow boot or a failed one is in front of
-# you instead of behind `nsl`. Idempotent the same way the agent tab is: a
-# pane that's already tailing is left alone, and an idle one — tail interrupted,
-# or the pane restored as a bare shell after a server restart — is put back to
-# work. Never focused, since the agent is what you want to land on.
+# A tab that's already busy is left alone; an idle one (tail interrupted, nvim
+# quit, or restored as a bare shell) is put back to work. Never focused, since
+# the agent is what you want to land on.
+_ns_ensure_tab() {
+    local sid="$1" name="$2" label="$3" dir="$4" cmd="$5" wid blk
+    if wid=$(_ns_window_id "$sid" "$name"); then
+        rex window rename -s "$sid" "$wid" "$label" >/dev/null
+        blk=$(_ns_window_block "$sid" "$wid") || return 1
+        _ns_block_idle "$sid" "$blk" || return 0
+    else
+        blk=$(_ns_new_tab "$sid" "$label" "$dir") || return 1
+    fi
+    _ns_run "$sid" "$blk" "$cmd"
+}
+
 _ns_open_server_tab() {
-    local ws="$1" dir="$2" pane resp
-    if pane=$(_ns_tab_pane "$ws" server); then
-        _ns_pane_idle "$pane" || return 0
-    else
-        resp=$(herdr tab create --workspace "$ws" --cwd "$dir" --label server --no-focus)
-        pane=$(jq -er '.result.root_pane.pane_id' <<<"$resp") || return 1
-    fi
-    herdr pane run "$pane" "$(_ns_server_cmd "$dir")" >/dev/null
+    _ns_ensure_tab "$1" server "$(_ns_server_label "$2")" "$2" "$(_ns_server_cmd "$2")"
 }
 
-# nvim on the checkout, for the reading and hand-editing that happens either
-# side of the agent's work. Same idempotence as the server tab — a live nvim is
-# left alone, an idle pane (quit, or restored bare after a server restart) is
-# put back to work — and never focused, since the agent is the landing tab.
 _ns_open_code_tab() {
-    local ws="$1" dir="$2" pane resp
-    if pane=$(_ns_tab_pane "$ws" code); then
-        _ns_pane_idle "$pane" || return 0
-    else
-        resp=$(herdr tab create --workspace "$ws" --cwd "$dir" --label code --no-focus)
-        pane=$(jq -er '.result.root_pane.pane_id' <<<"$resp") || return 1
-    fi
-    herdr pane run "$pane" nvim >/dev/null
+    _ns_ensure_tab "$1" code code "$2" nvim
 }
 
-# Run a command in a tab that closes itself when the command exits.
-_ns_transient_tab() {
-    local ws="$1" label="$2" cmd="$3" dir="$4" resp pane
-    resp=$(herdr tab create --workspace "$ws" --cwd "$dir" --label "$label" --focus)
-    pane=$(jq -er '.result.root_pane.pane_id' <<<"$resp") || return 1
-    herdr pane run "$pane" "$cmd; exit" >/dev/null
-}
-
-# Open (or find) the workspace for a checkout and print its id. Binding the
-# workspace to the git worktree puts the branch and dirty state in the sidebar,
-# and makes the checkout path the key, so this is idempotent. Herdr insists on
-# being pointed at the main repo, and labels workspaces it creates on its own
-# (the parent for a repo's worktrees) after the repo, hence the rename.
+# Open (or find) the session for a checkout and print its id.
 #
 # A checkout holds one agent, so an existing agent tab may be running the agent
 # you didn't pick: idle, it is relaunched and relabelled; busy, it is left
 # alone and the run stops, since the alternative is killing work in flight.
 _ns_open() {
-    local dir="$1" label="$2" agent="$3" ws repo_root resp pane tab tab_label running
+    local dir="$1" label="$2" agent="$3" sid resp blk wid tab_label running
 
-    repo_root=$(git -C "$dir" worktree list --porcelain | awk 'NR==1{sub(/^worktree /,""); print}')
-    resp=$(herdr worktree open --cwd "$repo_root" --path "$dir" --label "$label" --no-focus)
-    if ! ws=$(jq -er '.result.workspace.workspace_id' <<<"$resp"); then
-        echo "ns: herdr worktree open failed: $(jq -r '.error.message // .' <<<"$resp")" >&2
-        return 1
+    sid=$(_ns_session_id "$label")
+    if [ -z "$sid" ]; then
+        resp=$(rex new "$label" -c "$dir" --window "$agent" --json) || return 1
+        sid=$(jq -er '.session_id' <<<"$resp") || return 1
+        blk=$(jq -er '.initial_windows[0].block_ids[0]' <<<"$resp") || return 1
+        _ns_run "$sid" "$blk" "$(_ns_agent_cmd "$agent" "$dir")"
+        echo "$sid"
+        return 0
     fi
-    herdr workspace rename "$ws" "$label" >/dev/null 2>&1
 
-    read -r tab_label tab < <(_ns_agent_tab "$ws")
-    if [ -n "$tab" ]; then
-        pane=$(_ns_pane_in_tab "$ws" "$tab")
-        if _ns_pane_idle "$pane"; then
-            herdr pane run "$pane" "$(_ns_agent_cmd "$agent" "$dir")" >/dev/null
-            [ "$tab_label" = "$agent" ] || herdr tab rename "$tab" "$agent" >/dev/null
-            echo "ns: launched $agent." >&2
-        elif [ "$tab_label" != "$agent" ]; then
-            echo "ns: $tab_label is busy in $label — quit it first." >&2
+    read -r tab_label wid < <(_ns_agent_window "$sid")
+    if [ -z "$wid" ]; then
+        blk=$(_ns_new_tab "$sid" "$agent" "$dir") || return 1
+        _ns_run "$sid" "$blk" "$(_ns_agent_cmd "$agent" "$dir")"
+        echo "$sid"
+        return 0
+    fi
+
+    blk=$(_ns_window_block "$sid" "$wid") || return 1
+    if _ns_block_idle "$sid" "$blk"; then
+        _ns_run "$sid" "$blk" "$(_ns_agent_cmd "$agent" "$dir")"
+        [ "$tab_label" = "$agent" ] || rex window rename -s "$sid" "$wid" "$agent" >/dev/null
+        echo "ns: launched $agent." >&2
+    else
+        running=$(_ns_block_agent "$sid" "$blk")
+        if [ "${running:-$tab_label}" != "$agent" ]; then
+            echo "ns: ${running:-$tab_label} is busy in $label — quit it first." >&2
             return 1
         fi
-        herdr tab focus "$tab" >/dev/null 2>&1
-        echo "$ws"
-        return 0
     fi
-
-    # Herdr hands back an existing workspace whenever one of its panes is
-    # already sitting inside the checkout — the parent it made for the repo,
-    # a scratch workspace someone cd'd into, or the very shell running `ns`
-    # (nswt cd's into the new worktree first). If that pane is busy, the agent
-    # gets a tab of its own beside it; if what's busy is already an agent, its
-    # tab just gets that agent's label so the next run finds it.
-    pane=$(jq -r '.result.root_pane.pane_id' <<<"$resp")
-    tab=$(jq -r '.result.tab.tab_id' <<<"$resp")
-    if [ "$(jq -r '.result.already_open' <<<"$resp")" = true ] && ! _ns_pane_idle "$pane"; then
-        running=$(_ns_pane_agent "$pane")
-        if [ -n "$running" ]; then
-            herdr tab rename "$tab" "$running" >/dev/null
-            if [ "$running" != "$agent" ]; then
-                echo "ns: $running is busy in $label — quit it first." >&2
-                return 1
-            fi
-            herdr tab focus "$tab" >/dev/null 2>&1
-            echo "$ws"
-            return 0
-        fi
-        resp=$(herdr tab create --workspace "$ws" --cwd "$dir" --label "$agent" --no-focus)
-        pane=$(jq -er '.result.root_pane.pane_id' <<<"$resp") || return 1
-        tab=$(jq -r '.result.tab.tab_id' <<<"$resp")
-    else
-        herdr tab rename "$tab" "$agent" >/dev/null
-    fi
-    herdr pane run "$pane" "$(_ns_agent_cmd "$agent" "$dir")" >/dev/null
-    herdr tab focus "$tab" >/dev/null 2>&1
-    echo "$ws"
+    echo "$sid"
 }
 
-_ns_client_attached() {
-    pgrep -f '^(\S*/)?herdr( --session \S+)?$' >/dev/null
-}
-
-# Herdr has no way to raise its own client window, and the window is not
-# addressable by the pid of anything `ns` can see — but the client titles it
-# "<host>: <focused workspace>", so the label is the handle. Anything this
-# can't reach (another terminal, a background Ghostty tab, no accessibility
-# permission, not macOS) fails, and the caller says where the workspace went
-# instead of moving you there.
-_ns_raise_client() {
-    [ "$(uname -s)" = Darwin ] || return 1
-    local label="$1" tries=0
-    # `workspace focus` returns before the client has retitled its window.
-    while [ "$tries" -lt 5 ]; do
-        if osascript - "$label" >/dev/null 2>&1 <<'APPLESCRIPT'
-on run argv
-    tell application "System Events" to tell process "ghostty"
-        repeat with w in (every window)
-            if title of w ends with (": " & item 1 of argv) then
-                perform action "AXRaise" of w
-                set frontmost to true
-                return
-            end if
-        end repeat
-    end tell
-    error "no Herdr window showing that workspace"
-end run
-APPLESCRIPT
-        then
-            return 0
-        fi
-        sleep 0.2
-        tries=$((tries + 1))
-    done
-    return 1
-}
-
-# Focus the workspace, then make sure a Herdr window is showing it: reuse an
-# attached client if there is one, otherwise attach in this terminal.
-_ns_attach() {
-    local ws="$1" label="$2"
-    herdr workspace focus "$ws" >/dev/null 2>&1
-    if [ "${HERDR_ENV:-}" = 1 ]; then
-        return 0
+# Make a tab the session's active one, then ask the Rex app to show it. The app
+# only takes that request with Remote Control on (Settings → General), so
+# without it this says where the session is instead.
+_ns_show() {
+    local sid="$1" wid="$2" label="$3"
+    [ -n "$wid" ] && rex focus -s "$sid" "$wid" >/dev/null 2>&1
+    if ! rex do session.select session_id="$sid" ${wid:+window_id="$wid"} >/dev/null 2>&1; then
+        echo "ns: '$label' is up in Rex. Turn on Remote Control in Rex's settings to jump there automatically."
     fi
-    if _ns_client_attached; then
-        _ns_raise_client "$label" && return 0
-        echo "ns: '$label' is up in your Herdr window."
-        return 0
-    fi
-    herdr
-}
-
-# `herdr worktree open` adopts whatever pane is already sitting in the checkout,
-# and for `nswt` — or any `cd <checkout> && ns` — that pane is the shell running
-# `ns`. It's busy by definition (it's mid-`ns`), so the agent and the stack each
-# get a tab of their own and the launching shell is left behind as a third. It
-# was only ever the thing that typed `ns`, so it goes. Bailing out on anything
-# unexpected keeps this from eating a pane that has its own reason to exist: a
-# caller in some other workspace, or one that herdr turned into an agent/server
-# tab rather than leaving behind. `pane close` rather than `tab close` so a
-# split with real work in it loses only the shell that called.
-_ns_close_launcher_pane() {
-    local ws="$1" agent_tab="$2" server_tab="$3" code_tab="$4"
-    [ -n "${HERDR_PANE_ID:-}" ] && [ -n "${HERDR_TAB_ID:-}" ] || return 0
-    [ "${HERDR_WORKSPACE_ID:-}" = "$ws" ] || return 0
-    [ -n "$agent_tab" ] || return 0
-    [ "$HERDR_TAB_ID" = "$agent_tab" ] && return 0
-    [ "$HERDR_TAB_ID" = "${server_tab:-}" ] && return 0
-    [ "$HERDR_TAB_ID" = "${code_tab:-}" ] && return 0
-    herdr pane close "$HERDR_PANE_ID" >/dev/null
 }
 
 _ns_resolve_dir() {
@@ -415,10 +294,10 @@ _ns_resolve_dir() {
 }
 
 ns() {
-    command -v herdr >/dev/null 2>&1 || { echo "ns: herdr is not installed" >&2; return 1; }
-    command -v jq    >/dev/null 2>&1 || { echo "ns: jq is required" >&2; return 1; }
+    command -v rex >/dev/null 2>&1 || { echo "ns: rex is not installed" >&2; return 1; }
+    command -v jq  >/dev/null 2>&1 || { echo "ns: jq is required" >&2; return 1; }
 
-    local dir label agent ws
+    local dir label agent sid tab_label agent_wid
     if ! dir=$(_ns_resolve_dir "$1") || [ -z "$dir" ]; then
         echo "ns: no hs-backend checkout matching '$1'" >&2
         return 1
@@ -426,50 +305,43 @@ ns() {
     label=$(_ns_label "$(basename "$dir")")
     agent=$(_ns_pick_agent "$label") || return 1
 
-    _ns_ensure_server || return 1
-    ws=$(_ns_open "$dir" "$label" "$agent") || return 1
-    _ns_report_port "$ws" "$dir"
-    _ns_open_server_tab "$ws" "$dir" || return 1
-    _ns_open_code_tab "$ws" "$dir" || return 1
+    sid=$(_ns_open "$dir" "$label" "$agent") || return 1
+    _ns_open_server_tab "$sid" "$dir" || return 1
+    _ns_open_code_tab "$sid" "$dir" || return 1
 
-    # Resolved before the close, since the close takes this shell with it.
-    local agent_tab server_tab code_tab
-    agent_tab=$(_ns_tab_id "$ws" "$agent")
-    server_tab=$(_ns_tab_id "$ws" server)
-    code_tab=$(_ns_tab_id "$ws" code)
-
-    _ns_attach "$ws" "$label"
-    _ns_close_launcher_pane "$ws" "$agent_tab" "$server_tab" "$code_tab"
+    read -r tab_label agent_wid < <(_ns_agent_window "$sid")
+    _ns_show "$sid" "$agent_wid" "$label"
 }
 
-_ns_workspace_for() {
-    local dir ws
+_ns_session_for() {
+    local dir label sid
     dir=$(_ns_resolve_dir "$1") || { echo "$2: no hs-backend checkout matching '$1'" >&2; return 1; }
-    ws=$(_ns_workspace_id "$dir")
-    if [ -z "$ws" ]; then
-        echo "$2: no Herdr workspace for $(basename "$dir") — run ns first." >&2
+    label=$(_ns_label "$(basename "$dir")")
+    sid=$(_ns_session_id "$label")
+    if [ -z "$sid" ]; then
+        echo "$2: no Rex session for $(basename "$dir") — run ns first." >&2
         return 1
     fi
-    _ns_report_port "$ws" "$dir"
-    echo "$dir $ws"
+    echo "$dir $sid $label"
 }
 
-# The stack has a permanent tab now, so this only brings it into view —
-# creating it for workspaces opened before that tab existed.
 nsl() {
-    local dir ws tab
-    read -r dir ws < <(_ns_workspace_for "$1" nsl) || return 1
-    _ns_open_server_tab "$ws" "$dir" || return 1
-    tab=$(_ns_tab_id "$ws" server) || return 1
-    herdr tab focus "$tab" >/dev/null
+    local dir sid label wid
+    read -r dir sid label < <(_ns_session_for "$1" nsl) || return 1
+    _ns_open_server_tab "$sid" "$dir" || return 1
+    wid=$(_ns_window_id "$sid" server) || return 1
+    _ns_show "$sid" "$wid" "$label"
 }
 
 # A console is only wanted now and then, so it lives in a tab that closes
-# itself when the command exits rather than in the workspace layout.
+# itself when the command exits rather than in the session layout.
+# --interactive because bin/run needs the PATH that .zshrc sets up.
 nsc() {
-    local dir ws
-    read -r dir ws < <(_ns_workspace_for "$1" nsc) || return 1
-    _ns_transient_tab "$ws" console "bin/run rails console" "$dir"
+    local dir sid label wid
+    read -r dir sid label < <(_ns_session_for "$1" nsc) || return 1
+    wid=$(rex window new -s "$sid" console -c "$dir" --interactive --json -- bin/run rails console |
+        jq -r '.window_id') || return 1
+    _ns_show "$sid" "$wid" "$label"
 }
 
 nsd() {

@@ -5,7 +5,7 @@ description: "Find hs-backend worktrees whose PRs are merged or closed and remov
 
 # hs-backend worktree cleanup
 
-Worktrees live at `~/our-tech/hs-backend-<suffix>`, with the main checkout at `~/our-tech/hs-backend`. They are removed with `nswtrm`, a zsh function from `~/.dotfiles/zsh/functions/nswtrm.sh` that tears down the docker stack and volumes, the tmux session, the Herdr workspace, the worktree, and the branch.
+Worktrees live at `~/our-tech/hs-backend-<suffix>`, with the main checkout at `~/our-tech/hs-backend`. They are removed with `nswtrm`, a zsh function from `~/.dotfiles/zsh/functions/nswtrm.sh` that tears down the docker stack and volumes, the Rex session, the worktree, and the branch.
 
 ## 1. Survey
 
@@ -42,7 +42,7 @@ nswtrm --yes ~/our-tech/hs-backend-<suffix>
 
 `nswtrm` refuses without `--force` when the branch's upstream is gone (GitHub deleted it on merge) or when the branch tracks `origin/dev` and so looks "ahead". For a worktree classified **Remove**, those refusals are expected: re-run with `nswtrm --yes --force <path>`. Survey data already showed nothing is lost, and `--force` also deletes the squash-merged branch with `-D`, which plain `-d` can't.
 
-If `nswtrm` says you're inside that worktree's Herdr workspace, skip it and tell Riley to run it from another workspace.
+If `nswtrm` says you're inside that worktree's Rex session, skip it and tell Riley to run it from another session.
 
 ## 4. Report
 
