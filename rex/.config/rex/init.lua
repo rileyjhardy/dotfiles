@@ -3,5 +3,6 @@
 pcall(function() require("rexweb").setup{} end)
 
 require("worktrees")
+require("railway")
 require("sandbox")
 require("keys")
