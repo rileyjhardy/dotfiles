@@ -20,7 +20,7 @@ fi
 # Configuration
 DOTFILES_REPO="git@github.com:rileyjhardy/dotfiles.git"
 DOTFILES_DIR="$HOME/.dotfiles"
-PACKAGES=("zsh" "nvim" "git" ".claude" "pi" "opencode" "rex" "hunk")
+PACKAGES=("zsh" "nvim" "git" ".claude" "pi" "opencode" "rex" "hunk" "codex")
 
 # Clone or update dotfiles repository
 if [ ! -d "$DOTFILES_DIR" ]; then
@@ -34,6 +34,8 @@ fi
 
 # Stow packages
 cd "$DOTFILES_DIR"
+# Keeps Stow from linking all of ~/.codex, which would put auth.json in this repo
+mkdir -p "$HOME/.codex"
 for package in "${PACKAGES[@]}"; do
   print_status "Stowing $package configuration..."
   stow -R --target="$HOME" "$package"
